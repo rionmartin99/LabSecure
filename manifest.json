@@ -1,0 +1,17 @@
+{
+  "name": "LabSecure CCTV",
+  "short_name": "LabSecure",
+  "description": "Remote CCTV viewer for LabSecure with live stream and auto-synced captures.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#0B0D10",
+  "theme_color": "#0B0D10",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

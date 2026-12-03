@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0B0D10" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>LabSecure — Remote CCTV</title>
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="apple-touch-icon" href="./icon.svg" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="./css/styles.css" />
+  <script type="module" src="./js/app.js"></script>
+</head>
+<body>
+  <!-- Auto-Connect / Host Offline Gate -->
+  <section id="connectingGate" class="login-gate" aria-label="Connecting to Camera Host">
+    <div class="login-card">
+      <div class="login-brand">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <div>
+          <h1 id="connectingTitle">Connecting to LabSecure</h1>
+          <p class="subtitle">GitHub Pages Remote Monitor</p>
+        </div>
+      </div>
+      <p id="connectingDesc" class="setting-desc" style="margin-bottom: 18px;">
+        Fetching active Remote HTTPS URL from admin config...
+      </p>
+      <button id="retryConnectBtn" type="button" class="btn btn-primary btn-full">
+        Retry Connection
+      </button>
+    </div>
+  </section>
+
+  <!-- Passcode Login Gate -->
+  <section id="loginGate" class="login-gate hidden" aria-label="Remote Access Sign In">
+    <div class="login-card">
+      <div class="login-brand">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <div>
+          <h1>LabSecure</h1>
+          <p class="subtitle">Remote CCTV Monitor</p>
+        </div>
+      </div>
+      <form id="loginForm" class="login-form" autocomplete="off">
+        <label class="field-label" for="loginPasscode">Access Passcode</label>
+        <div class="input-group">
+          <input
+            id="loginPasscode"
+            type="password"
+            placeholder="Enter passcode"
+            autocomplete="current-password"
+            required
+          />
+          <button
+            id="togglePasscodeVis"
+            type="button"
+            class="icon-btn"
+            aria-label="Show or hide passcode"
+            title="Show/Hide Passcode"
+          >
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z"/>
+              <circle cx="12" cy="12" r="2.8"/>
+            </svg>
+          </button>
+        </div>
+        <p id="loginError" class="error-text hidden" role="alert"></p>
+        <button type="submit" class="btn btn-primary btn-full">Unlock Monitor</button>
+      </form>
+      <p class="login-hint">Connected automatically via your Admin Panel's published URL.</p>
+    </div>
+  </section>
+
+  <!-- Authenticated Remote Monitor Shell -->
+  <div id="appShell" class="app-shell hidden">
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand">
+          <span id="brandDot" class="brand-dot" aria-hidden="true"></span>
+          <span class="brand-name">LabSecure</span>
+          <span class="role-pill">REMOTE</span>
+        </div>
+      </div>
+
+      <nav class="nav-tabs" aria-label="Primary Views">
+        <button type="button" class="nav-tab active" data-view="live">Live</button>
+        <button type="button" class="nav-tab" data-view="captures">
+          Captures
+          <span id="todayCountBadge" class="tab-badge">0</span>
+        </button>
+        <button type="button" class="nav-tab" data-view="settings">Settings</button>
+      </nav>
+
+      <div class="topbar-right">
+        <button id="headerArmBtn" type="button" class="arm-pill armed" title="Toggle Person Detection">
+          <span class="arm-dot"></span>
+          <span id="headerArmLabel">Armed</span>
+        </button>
+        <button id="signOutBtn" type="button" class="btn btn-ghost">Sign Out</button>
+      </div>
+    </header>
+
+    <main class="main-content">
+      <!-- LIVE VIEW -->
+      <section id="view-live" class="view active">
+        <div class="live-layout">
+          <div class="stage-column">
+            <div class="stage-shell">
+              <div id="liveStage" class="video-stage">
+                <img id="remoteFeedImg" alt="Live camera stream" decoding="async" class="stage-media hidden" />
+                <canvas id="liveOverlayCanvas" class="stage-overlay"></canvas>
+
+                <div id="stagePlaceholder" class="stage-placeholder">
+                  <div class="placeholder-icon">
+                    <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.6">
+                      <path d="M15 10l4.55-2.27A1 1 0 0 1 21 8.62v6.76a1 1 0 0 1-1.45.89L15 14M4 7h9a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z"/>
+                    </svg>
+                  </div>
+                  <h2>Camera Offline</h2>
+                  <p>Waiting for the host computer to start the webcam feed.</p>
+                </div>
+
+                <div class="hud-top-left">
+                  <div id="hudStateBadge" class="hud-pill state-idle">
+                    <span class="state-dot"></span>
+                    <span id="hudStateText">STANDBY</span>
+                  </div>
+                  <div id="hudPips" class="verify-pips" aria-label="Multi-frame verification progress"></div>
+                </div>
+
+                <div class="hud-top-right">
+                  <span id="hudClock" class="hud-pill mono">--:--:--</span>
+                  <span id="hudFpsBadge" class="hud-pill mono">0.0 FPS</span>
+                  <span id="hudViewersBadge" class="hud-pill mono hidden">0 watching</span>
+                </div>
+              </div>
+
+              <div class="stage-dock">
+                <button id="manualSnapBtn" type="button" class="dock-btn">Snapshot</button>
+                <button id="toggleBoxesBtn" type="button" class="dock-btn active">Boxes On</button>
+                <button id="toggleSoundBtn" type="button" class="dock-btn">Chime Off</button>
+                <button id="fullscreenBtn" type="button" class="dock-btn">Fullscreen</button>
+              </div>
+            </div>
+          </div>
+
+          <aside class="live-rail">
+            <div class="card telemetry-card">
+              <div class="card-header">
+                <h3>Detection Telemetry</h3>
+                <span id="statModelStatus" class="mono muted-tag">Idle</span>
+              </div>
+              <div class="telemetry-grid">
+                <div class="metric-item">
+                  <span class="metric-label">Multi-Frame Gate</span>
+                  <strong id="statVerification" class="mono">0 / 5 · req 4</strong>
+                </div>
+                <div class="metric-item">
+                  <span class="metric-label">Capture Cadence</span>
+                  <strong id="statCadence" class="mono">Every 2.0s</strong>
+                  <div class="progress-track">
+                    <div id="cadenceBar" class="progress-fill accent" style="width: 0%"></div>
+                  </div>
+                </div>
+                <div class="metric-item">
+                  <span class="metric-label">Persons in Frame</span>
+                  <strong id="statPersonCount" class="mono">0</strong>
+                </div>
+                <div class="metric-item">
+                  <span class="metric-label">Host Storage</span>
+                  <strong id="statStorageText" class="mono">0 MB / 500 MB</strong>
+                  <div class="progress-track">
+                    <div id="storageMeterBar" class="progress-fill" style="width: 0%"></div>
+                  </div>
+                </div>
+                <div class="metric-item">
+                  <span class="metric-label">Browser Cache (IndexedDB)</span>
+                  <strong id="statIdbText" class="mono">0 cached</strong>
+                </div>
+              </div>
+            </div>
+
+            <div class="card recent-card">
+              <div class="card-header">
+                <h3>Recent Captures</h3>
+                <button id="viewAllCapturesBtn" type="button" class="link-btn">View All</button>
+              </div>
+              <div id="recentEmpty" class="empty-mini">No snapshots recorded yet.</div>
+              <div id="recentFilmstrip" class="recent-filmstrip"></div>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- CAPTURES GALLERY VIEW -->
+      <section id="view-captures" class="view">
+        <div class="gallery-toolbar card">
+          <div class="toolbar-row">
+            <div id="dateFilterChips" class="chip-group"></div>
+            <div class="toolbar-actions">
+              <select id="triggerFilterSelect" class="select-input" aria-label="Filter by trigger">
+                <option value="all">All Triggers</option>
+                <option value="auto">Auto Person</option>
+                <option value="flashlight">Flashlight</option>
+                <option value="manual">Manual</option>
+              </select>
+              <button id="toggleSelectModeBtn" type="button" class="btn btn-ghost">Select</button>
+              <select id="bulkCleanupSelect" class="select-input" aria-label="Bulk cleanup options">
+                <option value="">Bulk Clean...</option>
+                <option value="older_1h">Delete older than 1 hour</option>
+                <option value="older_24h">Delete older than 24 hours</option>
+                <option value="older_7d">Delete older than 7 days</option>
+                <option value="current_date">Delete filtered date</option>
+                <option value="prune_now">Run auto-cleanup now</option>
+              </select>
+              <button id="refreshGalleryBtn" type="button" class="btn btn-ghost">Refresh</button>
+            </div>
+          </div>
+          <div id="selectionBar" class="selection-bar hidden">
+            <span id="selectionCountLabel" class="mono">0 selected</span>
+            <div class="row-btns">
+              <button id="selectAllVisibleBtn" type="button" class="btn btn-ghost">Select All</button>
+              <button id="clearSelectionBtn" type="button" class="btn btn-ghost">Deselect All</button>
+              <button id="deleteSelectedBtn" type="button" class="btn btn-danger hidden">
+                Delete Selected (0)
+              </button>
+            </div>
+          </div>
+          <div id="gallerySummary" class="gallery-summary mono">0 captures</div>
+        </div>
+
+        <div id="capturesEmpty" class="empty-state card hidden">
+          <h3>No captures match this filter</h3>
+          <p>Verified person and flashlight captures from your camera host appear here automatically.</p>
+        </div>
+
+        <div id="capturesGrid" class="captures-grid"></div>
+
+        <div class="gallery-footer">
+          <button id="loadMoreCapturesBtn" type="button" class="btn btn-ghost hidden">
+            Load Older Captures
+          </button>
+        </div>
+      </section>
+
+      <!-- SETTINGS VIEW -->
+      <section id="view-settings" class="view">
+        <div class="settings-grid">
+          <div class="card settings-card">
+            <div class="card-header">
+              <h3>Detection &amp; Multi-Frame Verification</h3>
+            </div>
+            <div class="settings-list">
+              <div class="setting-row">
+                <div>
+                  <label for="setArmed" class="setting-title">System Armed</label>
+                  <p class="setting-desc">Automatically verify and capture detections in frame.</p>
+                </div>
+                <label class="switch">
+                  <input id="setArmed" type="checkbox" />
+                  <span class="slider"></span>
+                </label>
+              </div>
+
+              <div class="setting-row column">
+                <div class="setting-row-top">
+                  <label for="setMinConfidence" class="setting-title">Confidence Threshold</label>
+                  <span id="valMinConfidence" class="mono setting-val">55%</span>
+                </div>
+                <input id="setMinConfidence" type="range" min="25" max="90" step="5" />
+              </div>
+
+              <div class="setting-row">
+                <div>
+                  <span class="setting-title">Verification Window (K of M frames)</span>
+                  <p class="setting-desc">Requires K positive frames out of the last M frames.</p>
+                </div>
+                <div class="pair-inputs">
+                  <label class="mini-field">
+                    <span>Hits K</span>
+                    <input id="setRequiredHits" type="number" min="1" max="12" />
+                  </label>
+                  <label class="mini-field">
+                    <span>Window M</span>
+                    <input id="setWindowSize" type="number" min="2" max="12" />
+                  </label>
+                </div>
+              </div>
+
+              <div class="setting-row">
+                <div>
+                  <label for="setSpatialCheck" class="setting-title">Spatial Continuity Filter</label>
+                  <p class="setting-desc">Rejects jumping single-frame glitches.</p>
+                </div>
+                <label class="switch">
+                  <input id="setSpatialCheck" type="checkbox" />
+                  <span class="slider"></span>
+                </label>
+              </div>
+
+              <div class="setting-row column">
+                <div class="setting-row-top">
+                  <label for="setMinBoxArea" class="setting-title">Minimum Person Size</label>
+                  <span id="valMinBoxArea" class="mono setting-val">1.5%</span>
+                </div>
+                <input id="setMinBoxArea" type="range" min="0.5" max="10" step="0.5" />
+              </div>
+
+              <div class="setting-row">
+                <div>
+                  <label for="setModelBase" class="setting-title">COCO-SSD Backbone</label>
+                  <p class="setting-desc">Lite is faster; MobileNet v2 improves distant accuracy.</p>
+                </div>
+                <select id="setModelBase" class="select-input">
+                  <option value="lite_mobilenet_v2">Lite MobileNet v2 (Fast)</option>
+                  <option value="mobilenet_v2">MobileNet v2 (Accurate)</option>
+                </select>
+              </div>
+
+              <div class="setting-row">
+                <div>
+                  <label for="setFlashlightEnabled" class="setting-title">Night Flashlight Detection</label>
+                  <p class="setting-desc">Detects localized flashlight beams when the room is dark.</p>
+                </div>
+                <label class="switch">
+                  <input id="setFlashlightEnabled" type="checkbox" />
+                  <span class="slider"></span>
+                </label>
+              </div>
+
+              <div class="setting-row column">
+                <div class="setting-row-top">
+                  <label for="setFlashlightSensitivity" class="setting-title">Flashlight Sensitivity</label>
+                  <span id="valFlashlightSensitivity" class="mono setting-val">65%</span>
+                </div>
+                <input id="setFlashlightSensitivity" type="range" min="25" max="95" step="5" />
+              </div>
+
+              <div class="setting-row">
+                <div>
+                  <label for="setIgnoreStaticLeds" class="setting-title">Ignore Static LEDs</label>
+                  <p class="setting-desc">Adapts out permanent charger/router lights.</p>
+                </div>
+                <label class="switch">
+                  <input id="setIgnoreStaticLeds" type="checkbox" />
+                  <span class="slider"></span>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div class="card settings-card">
+            <div class="card-header">
+              <h3>2-Second Capture &amp; Storage</h3>
+            </div>
+            <div class="settings-list">
+              <div class="setting-row column">
+                <div class="setting-row-top">
+                  <label for="setCaptureInterval" class="setting-title">Capture Interval</label>
+                  <span id="valCaptureInterval" class="mono setting-val">2.0s</span>
+                </div>
+                <input id="setCaptureInterval" type="range" min="1" max="10" step="0.5" />
+              </div>
+
+              <div class="setting-row column">
+                <div class="setting-row-top">
+                  <label for="setCooldownMs" class="setting-title">Exit Cooldown</label>
+                  <span id="valCooldownMs" class="mono setting-val">3.0s</span>
+                </div>
+                <input id="setCooldownMs" type="range" min="1" max="15" step="0.5" />
+              </div>
+
+              <div class="setting-row">
+                <div>
+                  <label for="setAutoPrune" class="setting-title">Auto-Delete Old Images</label>
+                  <p class="setting-desc">Automatically remove oldest images when limits are reached.</p>
+                </div>
+                <label class="switch">
+                  <input id="setAutoPrune" type="checkbox" />
+                  <span class="slider"></span>
+                </label>
+              </div>
+
+              <div class="setting-row">
+                <div>
+                  <label for="setMaxCaptures" class="setting-title">Max Stored Images</label>
+                  <p class="setting-desc">Keep at most this many recent captures on host disk.</p>
+                </div>
+                <input id="setMaxCaptures" type="number" min="10" max="50000" step="10" class="num-input" />
+              </div>
+
+              <div class="setting-row">
+                <div>
+                  <label for="setMaxStorageMB" class="setting-title">Storage Cap (MB)</label>
+                  <p class="setting-desc">Oldest captures prune automatically at this disk limit.</p>
+                </div>
+                <input id="setMaxStorageMB" type="number" min="20" max="50000" step="50" class="num-input" />
+              </div>
+
+              <div class="setting-row">
+                <div>
+                  <label for="setMaxRetentionDays" class="setting-title">Retention Days</label>
+                  <p class="setting-desc">Automatically remove snapshots older than this many days.</p>
+                </div>
+                <input id="setMaxRetentionDays" type="number" min="1" max="365" class="num-input" />
+              </div>
+
+              <div class="setting-row">
+                <div>
+                  <span class="setting-title">IndexedDB Browser Cache</span>
+                  <p id="settingsIdbSummary" class="setting-desc mono">0 cached</p>
+                </div>
+                <button id="clearIdbCacheBtn" type="button" class="btn btn-ghost">Clear Cache</button>
+              </div>
+
+              <div class="setting-row danger-row">
+                <div>
+                  <span class="setting-title">Manual Cleanup</span>
+                  <p class="setting-desc">Enforce retention rules now or delete all captures permanently.</p>
+                </div>
+                <div class="row-btns">
+                  <button id="pruneNowBtn" type="button" class="btn btn-ghost">Clean Up Now</button>
+                  <button id="clearAllCapturesBtn" type="button" class="btn btn-danger">Clear All</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Capture Lightbox Modal -->
+  <div id="lightboxModal" class="modal lightbox hidden" role="dialog" aria-modal="true" aria-label="Capture Preview">
+    <div class="modal-backdrop"></div>
+    <div class="lightbox-panel">
+      <div class="lightbox-topbar">
+        <div class="lb-title-group">
+          <span id="lbTriggerBadge" class="badge">AUTO</span>
+          <span id="lbTimestamp" class="mono"></span>
+        </div>
+        <div class="lb-actions-top">
+          <label class="toggle-chip">
+            <input id="lbToggleBoxes" type="checkbox" checked />
+            <span>Detection Boxes</span>
+          </label>
+          <button id="closeLightboxBtn" type="button" class="icon-btn" aria-label="Close">✕</button>
+        </div>
+      </div>
+
+      <div id="lbMediaWrap" class="lightbox-media-wrap">
+        <button id="lbPrevBtn" type="button" class="lb-nav prev" aria-label="Previous capture">‹</button>
+        <img id="lbImage" crossorigin="anonymous" alt="Captured frame" />
+        <canvas id="lbOverlayCanvas" class="stage-overlay"></canvas>
+        <button id="lbNextBtn" type="button" class="lb-nav next" aria-label="Next capture">›</button>
+      </div>
+
+      <div class="lightbox-footer">
+        <div id="lbDetailsList" class="lb-details mono"></div>
+        <div class="lb-footer-btns">
+          <button id="lbDownloadCleanBtn" type="button" class="btn btn-ghost">Download Clean JPG</button>
+          <button id="lbDownloadAnnotatedBtn" type="button" class="btn btn-ghost">Download Annotated JPG</button>
+          <button id="lbDeleteBtn" type="button" class="btn btn-danger">Delete</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+</body>
+</html>
